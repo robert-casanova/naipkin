@@ -19,6 +19,8 @@ const OUTPUT_COST_PER_M = 15.0;
 function buildPrompt(numRegions: number): string {
   return `This image has ${numRegions} numbered region(s) outlined in red, each containing a handwritten math expression.
 
+Read ONLY the content inside each red-outlined region — ignore any handwriting outside the red box.
+
 Read each expression using these conventions: exponents as ^ (2³ → "2^3"), square root as sqrt(...) (√9 → "sqrt(9)", √(4+5) → "sqrt(4+5)"), multiplication as * (middle dot, cross, ×), division as /, parentheses as-is, π → pi. Two adjacent vertical strokes = "11" not "II".
 
 Return null for a region if it has no explicit "=" sign and no underline bar, or is a standalone number with no operator.

@@ -6,7 +6,7 @@ import ApiKeySetup from "./components/ApiKeySetup";
 import Settings from "./components/Settings";
 import { getApiKey } from "./lib/keychain";
 import { solveCanvas } from "./lib/claude";
-import { clusterStrokes, detectPlacement, resolveAnswerPosition, answersOverlap, strokeFP, hasEqualSign, ResolvedAnswer, BBox, StrokeData, Cluster } from "./lib/clustering";
+import { clusterStrokes, detectPlacement, resolveAnswerPosition, answersOverlap, strokeFP, ResolvedAnswer, BBox, StrokeData, Cluster } from "./lib/clustering";
 
 type View = "loading" | "setup" | "canvas";
 
@@ -97,9 +97,10 @@ export default function App() {
     if (!cluster.strokes.some(s => !solvedFPs.current.has(strokeFP(s)))) return;
     // No equation can have fewer than 3 strokes (two operands + operator minimum)
     if (cluster.strokes.length < 3) return;
-    // Don't call the API unless there's a solving operator: = sign or column underline bar
+    // detectPlacement returns "below" for column arithmetic (underline bar detected),
+    // "after" for everything else. Claude returns null if no solve operator is present,
+    // so no geometric = sign detection is needed here.
     const placement = detectPlacement(cluster);
-    if (placement === "after" && !hasEqualSign(cluster)) return;
 
     solvingClusterKeys.current.add(clusterKey);
     setSolvingCount(c => c + 1);
@@ -226,10 +227,7 @@ export default function App() {
         const intH = Math.max(0, Math.min(b1.maxY, b2.maxY) - Math.max(b1.minY, b2.minY));
         const intersection = intW * intH;
         const smaller = Math.min((b1.maxX - b1.minX) * (b1.maxY - b1.minY), (b2.maxX - b2.minX) * (b2.maxY - b2.minY));
-        const yGap = Math.max(0, Math.max(b1.minY, b2.minY) - Math.min(b1.maxY, b2.maxY));
-        const minW = Math.min(b1.maxX - b1.minX, b2.maxX - b2.minX);
-        const vertAdj = yGap < 150 && intW > minW * 0.4;
-        if ((smaller > 0 && intersection / smaller > 0.05) || vertAdj) {
+        if (smaller > 0 && intersection / smaller > 0.15) {
           info.fps.forEach(fp => solvedFPs.current.delete(fp));
           solvedClusters.current.delete(solvedKey);
           allEvictedKeys.add(solvedKey);

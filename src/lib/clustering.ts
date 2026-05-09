@@ -49,6 +49,27 @@ function mergeBBoxes(a: BBox, b: BBox): BBox {
   return { minX, maxX, minY, maxY, centerX: (minX + maxX) / 2, centerY: (minY + maxY) / 2 };
 }
 
+// Returns true if the cluster contains a long thin horizontal bar in the bottom portion —
+// the structural marker for column arithmetic. Uses an absolute floor on stroke height
+// so the check works on small (single-row) clusters before rows are merged in.
+function clusterHasUnderlineBar(cluster: Cluster): boolean {
+  const { bbox, strokes } = cluster;
+  const clusterWidth = bbox.maxX - bbox.minX;
+  const clusterHeight = bbox.maxY - bbox.minY;
+  for (const stroke of strokes) {
+    const sb = strokeBBox(stroke);
+    if (!sb) continue;
+    const sw = sb.maxX - sb.minX;
+    const sh = sb.maxY - sb.minY;
+    const isWideAndThin = sw > clusterWidth * 0.35 && sh < Math.max(30, clusterHeight * 0.12);
+    const startsLeft = sb.minX < bbox.minX + clusterWidth * 0.4;
+    // When the underline is the only stroke in the cluster, clusterHeight ≈ sh so the
+    // "bottom portion" check is trivially false. Accept any wide thin stroke in a flat cluster.
+    const inBottomPortion = clusterHeight < 40 || sb.centerY > bbox.minY + clusterHeight * 0.65;
+    if (isWideAndThin && startsLeft && inBottomPortion) return true;
+  }
+  return false;
+}
 
 // Stable fingerprint for a stroke based on its endpoints and point count.
 // Used to track which strokes belong to already-solved clusters across re-renders.
@@ -61,7 +82,7 @@ export function strokeFP(s: StrokeData): string {
 }
 
 // referenceStrokes: use all canvas strokes (including solved) to derive charH thresholds,
-// so filtering solved strokes out of `strokes` doesn't shrink the threshold population.
+// so filtering solved strokes out of the clustering pool doesn't artificially lower charH.
 export function clusterStrokes(strokes: StrokeData[], referenceStrokes?: StrokeData[]): Cluster[] {
   const pen = strokes.filter((s) => s.mode === "pen");
   if (!pen.length) return [];
@@ -77,6 +98,9 @@ export function clusterStrokes(strokes: StrokeData[], referenceStrokes?: StrokeD
   const refBoxes = refPen.map(strokeBBox).filter((b): b is BBox => b !== null);
   const sortedH = refBoxes.map((b) => b.maxY - b.minY).sort((a, b) => a - b);
   const charH = sortedH[Math.floor(sortedH.length * 0.6)] ?? 100;
+
+  // Phase 1: proximity-based merge — keeps vThresh small so separate rows/equations
+  // don't accidentally collapse. Column arithmetic rows are joined in Phase 2.
   const vThresh = Math.max(25, charH * 0.2);
   const hThresh = Math.max(120, charH * 2.2);
 
@@ -101,6 +125,35 @@ export function clusterStrokes(strokes: StrokeData[], referenceStrokes?: StrokeD
     }
   }
 
+  // Phase 2: underline-driven column arithmetic merge.
+  // A cluster with an underline bar signals column arithmetic — absorb every cluster
+  // directly above it that shares horizontal overlap and is within charH * 1.5 gap.
+  // charH * 1.5 is adaptive (scales with handwriting size) and large enough to bridge
+  // typical inter-row spacing without merging unrelated equations rows apart.
+  let columnMerged = true;
+  while (columnMerged) {
+    columnMerged = false;
+    outer2: for (let i = 0; i < clusters.length; i++) {
+      if (!clusterHasUnderlineBar(clusters[i])) continue;
+      const ub = clusters[i].bbox;
+      for (let j = 0; j < clusters.length; j++) {
+        if (i === j) continue;
+        const ob = clusters[j].bbox;
+        if (ob.centerY >= ub.centerY) continue; // must be above
+        const xOverlap = Math.min(ub.maxX, ob.maxX) - Math.max(ub.minX, ob.minX);
+        const minW = Math.min(ub.maxX - ub.minX, ob.maxX - ob.minX);
+        if (xOverlap < minW * 0.25) continue; // must share horizontal space
+        const gap = Math.max(0, ub.minY - ob.maxY);
+        if (gap > charH * 1.5) continue; // must not be from a separate, distant problem
+        clusters[i].strokes.push(...clusters[j].strokes);
+        clusters[i].bbox = mergeBBoxes(clusters[i].bbox, clusters[j].bbox);
+        clusters.splice(j, 1);
+        columnMerged = true;
+        break outer2;
+      }
+    }
+  }
+
   return clusters.sort((a, b) => {
     if (Math.abs(a.bbox.centerY - b.bbox.centerY) > 150) return a.bbox.centerY - b.bbox.centerY;
     return a.bbox.centerX - b.bbox.centerX;
@@ -109,12 +162,10 @@ export function clusterStrokes(strokes: StrokeData[], referenceStrokes?: StrokeD
 
 // Detect placement by looking at the actual strokes in the cluster.
 // A long horizontal bar in the bottom portion of the bbox = column equation → "below".
-// Everything else (ends with =) → "after".
+// All other cases → "after" (inline, answer placed after the = sign).
+// Note: = sign detection is intentionally omitted here — it's left to Claude's OCR
+// so we don't misfire on digit strokes that happen to look like = bars.
 export function detectPlacement(cluster: Cluster): "after" | "below" {
-  // If the user drew an = sign, the answer always goes inline to the right.
-  // "below" is only for column arithmetic that uses an underline bar instead of =.
-  if (hasEqualSign(cluster)) return "after";
-
   const { bbox, strokes } = cluster;
   const clusterWidth = bbox.maxX - bbox.minX;
   const clusterHeight = bbox.maxY - bbox.minY;
@@ -126,7 +177,7 @@ export function detectPlacement(cluster: Cluster): "after" | "below" {
     const sh = sb.maxY - sb.minY;
     if (
       sw > clusterWidth * 0.35 &&
-      sh < clusterHeight * 0.12 &&
+      sh < Math.max(30, clusterHeight * 0.12) &&
       sb.centerY > bbox.minY + clusterHeight * 0.65 &&
       sb.minX < bbox.minX + clusterWidth * 0.4
     ) {
@@ -211,38 +262,6 @@ export function resolveAnswerPosition(
     clusterCenterY: bbox.centerY,
     clusterBBox: bbox,
   };
-}
-
-// Detects whether a cluster contains a hand-drawn "=" sign: two flat horizontal strokes
-// that are vertically close and share significant horizontal overlap.
-export function hasEqualSign(cluster: Cluster): boolean {
-  const { bbox } = cluster;
-  const clusterW = bbox.maxX - bbox.minX;
-  const clusterH = bbox.maxY - bbox.minY;
-  const flat = cluster.strokes
-    .map(s => strokeBBox(s))
-    .filter((b): b is BBox => b !== null)
-    .filter(b => {
-      const w = b.maxX - b.minX;
-      const h = b.maxY - b.minY;
-      // Horizontal-ish stroke, not too tiny, not spanning the whole cluster (that's an underline)
-      return w > h * 1.5 && w >= Math.max(15, clusterW * 0.03) && w <= clusterW * 0.75;
-    });
-  // "=" strokes always start past the cluster midpoint — filter anything beginning in the left half.
-  const rightFlat = flat.filter(b => b.minX >= bbox.centerX);
-  for (let i = 0; i < rightFlat.length; i++) {
-    for (let j = i + 1; j < rightFlat.length; j++) {
-      const a = rightFlat[i], b = rightFlat[j];
-      const wA = a.maxX - a.minX, wB = b.maxX - b.minX;
-      // Both strokes of "=" are similar length — skip if one is much wider than the other.
-      if (Math.min(wA, wB) / Math.max(wA, wB) < 0.4) continue;
-      const dy = Math.abs(a.centerY - b.centerY);
-      const xOverlap = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
-      const minW = Math.min(wA, wB);
-      if (dy < clusterH * 0.35 && xOverlap > minW * 0.3) return true;
-    }
-  }
-  return false;
 }
 
 // Uses bbox intersection ratio so dedup holds even when the cluster grows between solves.
