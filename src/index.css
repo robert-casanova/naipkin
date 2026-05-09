@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #0d0d10;
+  --surface: #16161a;
+  --surface-2: #1e1e24;
+  --border: #2a2a33;
+  --text: #e4e4e9;
+  --text-muted: #6b6b7a;
+  --accent: #6c44c5;
+  --accent-hover: #7d55d4;
+  --danger: #e05c5c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+input,
+textarea {
+  font-family: inherit;
+}

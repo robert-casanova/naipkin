@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Dark app background -->
+  <rect width="1024" height="1024" rx="220" fill="#0d0d10"/>
+
+  <!-- Shadow napkin (offset bottom-right) -->
+  <rect x="330" y="310" width="560" height="490" rx="56" fill="#4a2d94"/>
+  <!-- Shadow ruled lines -->
+  <line x1="330" y1="420" x2="890" y2="420" stroke="#3d2574" stroke-width="20"/>
+  <line x1="330" y1="530" x2="890" y2="530" stroke="#3d2574" stroke-width="20"/>
+  <line x1="330" y1="640" x2="890" y2="640" stroke="#3d2574" stroke-width="20"/>
+
+  <!-- Front napkin -->
+  <rect x="220" y="200" width="560" height="490" rx="56" fill="#6c44c5"/>
+  <!-- Front ruled lines (faint) -->
+  <line x1="220" y1="310" x2="780" y2="310" stroke="rgba(255,255,255,0.12)" stroke-width="14"/>
+  <line x1="220" y1="420" x2="780" y2="420" stroke="rgba(255,255,255,0.12)" stroke-width="14"/>
+  <line x1="220" y1="530" x2="780" y2="530" stroke="rgba(255,255,255,0.12)" stroke-width="14"/>
+  <line x1="220" y1="640" x2="780" y2="640" stroke="rgba(255,255,255,0.12)" stroke-width="14"/>
+</svg>

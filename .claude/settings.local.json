@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(npm *)",
+      "PowerShell(winget install *)",
+      "PowerShell(npm create *)",
+      "PowerShell(cmd /c \"dir /a C:\\\\Users\\\\robert\\\\Desktop\\\\vibecodes\\\\naipkin\")",
+      "PowerShell(cmd /c \"dir C:\\\\Users\\\\robert\\\\Desktop\\\\vibecodes\\\\naipkin\\\\src /s /b\")",
+      "PowerShell(cd \"C:\\\\Users\\\\robert\\\\Desktop\\\\vibecodes\\\\naipkin\"; $env:PATH = [System.Environment]::GetEnvironmentVariable\\(\"PATH\", \"Machine\"\\) + \";\" + [System.Environment]::GetEnvironmentVariable\\(\"PATH\", \"User\"\\); npx tsc --noEmit 2>&1)",
+      "PowerShell(npm run *)",
+      "WebSearch",
+      "PowerShell(powershell -ExecutionPolicy Bypass -File \"C:\\\\Users\\\\robert\\\\Desktop\\\\vibecodes\\\\naipkin\\\\temp_ss\\\\save_clip.ps1\")",
+      "PowerShell(& \"C:\\\\Users\\\\robert\\\\Desktop\\\\vibecodes\\\\naipkin\\\\temp_ss\\\\save_clip.ps1\")"
+    ]
+  }
+}
